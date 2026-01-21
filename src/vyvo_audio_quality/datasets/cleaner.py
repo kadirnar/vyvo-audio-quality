@@ -7,8 +7,7 @@ from typing import Any, Dict, List, Optional, Union
 import numpy as np
 from tqdm import tqdm
 
-from vyvo_audio_quality.audio.loader import load_audio
-from vyvo_audio_quality.audio.processor import AudioProcessor
+from vyvo_audio_quality.utils.audio import AudioLoader, AudioProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +22,6 @@ class CleaningConfig:
         target_db: Target loudness for normalization
         trim_silence: Whether to trim silence
         trim_threshold_db: Threshold for silence trimming
-        remove_music: Whether to remove music segments
-        music_threshold: Threshold for music detection
         min_speech_ratio: Minimum speech ratio after cleaning
     """
 
@@ -33,8 +30,6 @@ class CleaningConfig:
     target_db: float = -20.0
     trim_silence: bool = True
     trim_threshold_db: float = -40.0
-    remove_music: bool = False
-    music_threshold: float = 0.7
     min_speech_ratio: float = 0.3
 
 
@@ -77,20 +72,15 @@ class DatasetCleaner:
         self.config = config or CleaningConfig()
         self.device = device
         self._processor = AudioProcessor(target_sr=self.config.target_sr)
+        self._loader = AudioLoader(target_sr=self.config.target_sr)
         self._vad = None
-        self._ast = None
 
     def _init_models(self) -> None:
         """Initialize models for cleaning."""
         if self.config.trim_silence and self._vad is None:
-            from vyvo_audio_quality.metrics import VAD
+            from vyvo_audio_quality.metrics import AudioQualityMetric
 
-            self._vad = VAD(device=self.device)
-
-        if self.config.remove_music and self._ast is None:
-            from vyvo_audio_quality.metrics import ASTClassifier
-
-            self._ast = ASTClassifier(device=self.device)
+            self._vad = AudioQualityMetric("VAD", device=self.device)
 
     def clean_audio(
         self,
@@ -137,14 +127,6 @@ class DatasetCleaner:
         if len(audio) < sample_rate * 0.5:  # Less than 0.5 seconds
             return None, {"reason": "too_short_after_trim", **metadata}
 
-        # Remove music segments
-        if self.config.remove_music and self._ast is not None:
-            audio, music_metadata = self._remove_music(audio, sample_rate)
-            metadata.update(music_metadata)
-
-            if audio is None:
-                return None, {"reason": "all_music", **metadata}
-
         # Check speech ratio
         if self._vad is not None:
             vad_result = self._vad(audio, sample_rate)
@@ -162,40 +144,6 @@ class DatasetCleaner:
         metadata["final_sr"] = sample_rate
 
         return audio, metadata
-
-    def _remove_music(
-        self,
-        audio: np.ndarray,
-        sample_rate: int,
-    ) -> tuple[Optional[np.ndarray], Dict[str, Any]]:
-        """Remove music segments from audio."""
-        if self._ast is None:
-            return audio, {}
-
-        # Get music segments
-        music_segments = self._ast.get_music_segments(
-            audio, sample_rate, music_threshold=self.config.music_threshold
-        )
-
-        if not music_segments:
-            return audio, {"music_removed": 0.0}
-
-        # Create mask to keep non-music parts
-        keep_mask = np.ones(len(audio), dtype=bool)
-
-        total_removed = 0.0
-        for start, end in music_segments:
-            start_sample = int(start * sample_rate)
-            end_sample = int(end * sample_rate)
-            keep_mask[start_sample:end_sample] = False
-            total_removed += end - start
-
-        filtered_audio = audio[keep_mask]
-
-        if len(filtered_audio) < sample_rate * 0.5:
-            return None, {"music_removed": total_removed, "status": "all_music"}
-
-        return filtered_audio, {"music_removed": total_removed}
 
     def clean_dataset(
         self,
@@ -263,7 +211,7 @@ class DatasetCleaner:
                     audio = np.array(audio_data["array"], dtype=np.float32)
                     sr = audio_data.get("sampling_rate", 16000)
                 else:
-                    audio, sr = load_audio(audio_data, target_sr=16000)
+                    audio, sr = self._loader.load(audio_data)
 
                 # Clean
                 cleaned_audio, metadata = self.clean_audio(audio, sr)

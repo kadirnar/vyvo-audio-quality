@@ -8,8 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Type, Union
 
 import numpy as np
 
-from vyvo_audio_quality.core.base import MetricBase
-from vyvo_audio_quality.core.device import get_device
+from vyvo_audio_quality.utils.device import get_device
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +41,10 @@ class MetricExecutor:
     """
 
     # Metrics that should run on GPU (sequential)
-    GPU_METRICS = {"NISQA", "SQUIM", "ASTClassifier", "VAD"}
+    GPU_METRICS = {"NISQA", "VAD"}
 
     # Metrics that run on CPU (parallel)
-    CPU_METRICS = {"DNSMOS", "SRMR", "SNR", "SSNR", "SISDR"}
+    CPU_METRICS = {"DNSMOS"}
 
     def __init__(
         self,
@@ -61,12 +60,12 @@ class MetricExecutor:
         """
         self.cpu_workers = cpu_workers
         self.device = device
-        self._metrics: Dict[str, MetricBase] = {}
+        self._metrics: Dict[str, Any] = {}
 
     def register_metric(
         self,
         name: str,
-        metric: Union[MetricBase, Type[MetricBase]],
+        metric: Any,
     ) -> None:
         """
         Register a metric for execution.
@@ -243,7 +242,7 @@ class MetricExecutor:
 def execute_metrics_parallel(
     audio: np.ndarray,
     sample_rate: int,
-    metrics: List[Union[MetricBase, Type[MetricBase]]],
+    metrics: List[Any],
     reference: Optional[np.ndarray] = None,
     cpu_workers: int = DEFAULT_CPU_WORKERS,
 ) -> Dict[str, MetricResult]:
@@ -265,6 +264,8 @@ def execute_metrics_parallel(
     for metric in metrics:
         if isinstance(metric, type):
             metric = metric()
-        executor.register_metric(metric.name, metric)
+        # Get metric name from class or instance
+        metric_name = getattr(metric, 'metric_name', metric.__class__.__name__)
+        executor.register_metric(metric_name, metric)
 
     return executor.execute(audio, sample_rate, reference=reference)

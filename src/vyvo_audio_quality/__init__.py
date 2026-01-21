@@ -12,7 +12,7 @@ Main features:
     - HuggingFace datasets integration
 """
 
-from vyvo_audio_quality.core.device import get_device, get_device_info
+from vyvo_audio_quality.utils.device import get_device, get_device_info
 from vyvo_audio_quality.pipeline.analyzer import QualityAnalyzer
 from vyvo_audio_quality.datasets.filter import DatasetFilter, FilterConfig
 from vyvo_audio_quality.datasets.cleaner import DatasetCleaner, CleaningConfig

@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, List, Optional, Union
 import numpy as np
 from tqdm import tqdm
 
-from vyvo_audio_quality.audio.loader import load_audio
+from vyvo_audio_quality.utils.audio import AudioLoader
 from vyvo_audio_quality.pipeline.executor import MetricExecutor
 
 logger = logging.getLogger(__name__)
@@ -91,6 +91,7 @@ class DatasetFilter:
         self.cpu_workers = cpu_workers
 
         self._executor: Optional[MetricExecutor] = None
+        self._loader = AudioLoader(target_sr=16000)
         self._stats = {
             "total": 0,
             "passed": 0,
@@ -107,36 +108,15 @@ class DatasetFilter:
         if self._executor is not None:
             return
 
-        from vyvo_audio_quality.metrics import (
-            NISQA,
-            DNSMOS,
-            SQUIM,
-            VAD,
-            SRMR,
-            ASTClassifier,
-        )
-
-        metric_classes = {
-            "NISQA": NISQA,
-            "DNSMOS": DNSMOS,
-            "SQUIM": SQUIM,
-            "VAD": VAD,
-            "SRMR": SRMR,
-            "ASTClassifier": ASTClassifier,
-        }
+        from vyvo_audio_quality.metrics import AudioQualityMetric
 
         self._executor = MetricExecutor(
             cpu_workers=self.cpu_workers, device=self.device
         )
 
         for metric_name in self.metrics:
-            if metric_name in metric_classes:
-                metric_class = metric_classes[metric_name]
-                if metric_name in ["NISQA", "SQUIM", "VAD", "ASTClassifier"]:
-                    metric = metric_class(device=self.device)
-                else:
-                    metric = metric_class()
-                self._executor.register_metric(metric_name, metric)
+            metric = AudioQualityMetric(metric_name, device=self.device)
+            self._executor.register_metric(metric_name, metric)
 
     def filter_sample(
         self,
@@ -333,7 +313,7 @@ class DatasetFilter:
                     audio = np.array(audio_data["array"], dtype=np.float32)
                     sr = audio_data.get("sampling_rate", 16000)
                 else:
-                    audio, sr = load_audio(audio_data, target_sr=16000)
+                    audio, sr = self._loader.load(audio_data)
 
                 # Filter
                 result = self.filter_sample(audio, sr)

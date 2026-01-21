@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from vyvo_audio_quality.core.device import get_device_info
+from vyvo_audio_quality.utils.device import get_device_info
 from vyvo_audio_quality.pipeline.analyzer import QualityAnalyzer
 
 

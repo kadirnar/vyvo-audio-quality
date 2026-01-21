@@ -8,8 +8,8 @@ from typing import Any, Dict, List, Optional, Union
 
 import numpy as np
 
-from vyvo_audio_quality.audio.loader import AudioLoader, load_audio
-from vyvo_audio_quality.core.device import get_device, get_device_info
+from vyvo_audio_quality.utils.audio import AudioLoader
+from vyvo_audio_quality.utils.device import get_device, get_device_info
 from vyvo_audio_quality.pipeline.executor import MetricExecutor, MetricResult
 
 logger = logging.getLogger(__name__)
@@ -50,7 +50,7 @@ class QualityAnalyzer:
     """
 
     # Default non-intrusive metrics
-    DEFAULT_METRICS = ["NISQA", "DNSMOS", "SQUIM", "VAD"]
+    DEFAULT_METRICS = ["NISQA", "DNSMOS", "VAD"]
 
     def __init__(
         self,
@@ -79,41 +79,11 @@ class QualityAnalyzer:
         if self._metrics_loaded:
             return
 
-        from vyvo_audio_quality.metrics import (
-            NISQA,
-            DNSMOS,
-            SQUIM,
-            VAD,
-            SRMR,
-            SNR,
-            SSNR,
-            SISDR,
-            ASTClassifier,
-        )
-
-        metric_classes = {
-            "NISQA": NISQA,
-            "DNSMOS": DNSMOS,
-            "SQUIM": SQUIM,
-            "VAD": VAD,
-            "SRMR": SRMR,
-            "SNR": SNR,
-            "SSNR": SSNR,
-            "SISDR": SISDR,
-            "ASTClassifier": ASTClassifier,
-        }
+        from vyvo_audio_quality.metrics import AudioQualityMetric
 
         for metric_name in self.metrics:
-            if metric_name in metric_classes:
-                metric_class = metric_classes[metric_name]
-                # Pass device for GPU metrics
-                if metric_name in ["NISQA", "SQUIM", "VAD", "ASTClassifier"]:
-                    metric = metric_class(device=self.device)
-                else:
-                    metric = metric_class()
-                self._executor.register_metric(metric_name, metric)
-            else:
-                logger.warning(f"Unknown metric: {metric_name}")
+            metric = AudioQualityMetric(metric_name, device=self.device)
+            self._executor.register_metric(metric_name, metric)
 
         self._metrics_loaded = True
 

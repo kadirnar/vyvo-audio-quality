@@ -1,5 +1,3 @@
-"""Device selection for audio quality analysis."""
-
 import torch
 
 
